@@ -61,3 +61,14 @@ CRITICAL_NEIGHBOR_MARKERS = (
     "ubiquiti",
     "unifi",
 )
+
+# Read-only enrichment of devices already registered in Home Assistant.
+CONF_CLIENT_DISCOVERY = "client_discovery"
+CONF_IGNORE_UPLINK_PORTS = "ignore_uplink_ports"
+CONF_IGNORED_PORTS = "ignored_discovery_ports"
+
+CONF_FDB_HOST = "fdb_host"
+CONF_FDB_PORT = "fdb_port"
+CONF_FDB_CA_FILE = "fdb_ca_file"
+CONF_FDB_CERTIFICATE_SHA256 = "fdb_certificate_sha256"
+DEFAULT_FDB_PORT = 8443

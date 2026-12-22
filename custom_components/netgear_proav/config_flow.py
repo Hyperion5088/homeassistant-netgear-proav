@@ -18,6 +18,14 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import NetgearProAvAuthError, NetgearProAvClient, NetgearProAvError
 from .const import (
+    CONF_FDB_HOST,
+    CONF_FDB_PORT,
+    CONF_FDB_CA_FILE,
+    CONF_FDB_CERTIFICATE_SHA256,
+    DEFAULT_FDB_PORT,
+    CONF_CLIENT_DISCOVERY,
+    CONF_IGNORE_UPLINK_PORTS,
+    CONF_IGNORED_PORTS,
     CONF_AUTO_PROTECT_TIMEOUT,
     CONF_ENABLE_ADMIN_BOUNCE,
     CONF_ENABLE_ADMIN_CONTROLS,
@@ -59,6 +67,10 @@ SECTION_PORT_CONTROLS = "port_controls"
 SECTION_SWITCH_MAINTENANCE = "switch_maintenance"
 
 SECTION_OPTION_KEYS = {
+    "client_discovery_settings": {
+        CONF_CLIENT_DISCOVERY, CONF_IGNORE_UPLINK_PORTS, CONF_IGNORED_PORTS,
+        CONF_FDB_HOST, CONF_FDB_PORT, CONF_FDB_CA_FILE, CONF_FDB_CERTIFICATE_SHA256,
+    },
     SECTION_CONNECTION_SETTINGS: {
         CONF_HOST,
         CONF_USERNAME,
@@ -139,6 +151,38 @@ def _markers_to_string(markers: list[str]) -> str:
     return ", ".join(markers)
 
 
+def _client_discovery_schema(data: dict[str, Any] | None = None):
+    """Options for read-only client enrichment; independent of write controls."""
+    data = data or {}
+    return section(
+        vol.Schema({
+            vol.Optional(CONF_CLIENT_DISCOVERY, default=data.get(CONF_CLIENT_DISCOVERY, True)): bool,
+            vol.Optional(CONF_IGNORE_UPLINK_PORTS, default=data.get(CONF_IGNORE_UPLINK_PORTS, True)): bool,
+            vol.Optional(CONF_IGNORED_PORTS, default=data.get(CONF_IGNORED_PORTS, "")): vol.All(
+                str, vol.Match(r"^\s*(?:[0-9]+(?:/[0-9]+)*\s*(?:,\s*[0-9]+(?:/[0-9]+)*\s*)*)?$")),
+            vol.Optional(CONF_FDB_HOST, default=data.get(CONF_FDB_HOST, "")): vol.All(
+                str, vol.Match(r"^(?:[A-Za-z0-9][A-Za-z0-9.:-]*)?$")),
+            vol.Optional(CONF_FDB_PORT, default=data.get(CONF_FDB_PORT, DEFAULT_FDB_PORT)): vol.All(
+                int, vol.Range(min=1, max=65535)),
+            vol.Optional(CONF_FDB_CA_FILE, default=data.get(CONF_FDB_CA_FILE, "")): str,
+            vol.Optional(CONF_FDB_CERTIFICATE_SHA256, default=data.get(CONF_FDB_CERTIFICATE_SHA256, "")): vol.All(
+                str, vol.Match(r"^(?:[A-Fa-f0-9]{64}|(?:[A-Fa-f0-9]{2}:){31}[A-Fa-f0-9]{2})?$")),
+        }),
+        {"collapsed": False},
+    )
+
+
+def _fdb_options(data: dict[str, Any]) -> dict[str, Any]:
+    """Persist only the forwarding API's independent transport settings."""
+    return {
+        CONF_FDB_HOST: data.get(CONF_FDB_HOST, "").strip(),
+        CONF_FDB_PORT: data.get(CONF_FDB_PORT, DEFAULT_FDB_PORT),
+        CONF_FDB_CA_FILE: data.get(CONF_FDB_CA_FILE, "").strip(),
+        CONF_FDB_CERTIFICATE_SHA256: data.get(CONF_FDB_CERTIFICATE_SHA256, "").replace(":", "").lower(),
+    }
+
+
+
 def _setup_schema(host: str | None = None) -> vol.Schema:
     """Return the setup form schema."""
     return vol.Schema(
@@ -157,6 +201,7 @@ def _setup_schema(host: str | None = None) -> vol.Schema:
                 ),
                 {"collapsed": False},
             ),
+            vol.Optional("client_discovery_settings"): _client_discovery_schema(),
             vol.Optional(SECTION_MONITORING_SETTINGS): section(
                 vol.Schema({vol.Optional(CONF_VLANS, default=DEFAULT_VLANS): str}),
                 {"collapsed": False},
@@ -189,6 +234,7 @@ def _subnet_scan_schema() -> vol.Schema:
                 ),
                 {"collapsed": False},
             ),
+            vol.Optional("client_discovery_settings"): _client_discovery_schema(),
             vol.Optional(SECTION_MONITORING_SETTINGS): section(
                 vol.Schema({vol.Optional(CONF_VLANS, default=DEFAULT_VLANS): str}),
                 {"collapsed": False},
@@ -290,6 +336,7 @@ def _options_schema(data: dict[str, Any], entry: config_entries.ConfigEntry) -> 
                 ),
                 {"collapsed": False},
             ),
+            vol.Optional("client_discovery_settings"): _client_discovery_schema(data),
             vol.Optional(SECTION_MONITORING_SETTINGS): section(
                 vol.Schema(
                     {
@@ -543,6 +590,10 @@ class NetgearProAvConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_VLANS: vlans,
                     },
                     options={
+                        **_fdb_options(user_input),
+                        CONF_CLIENT_DISCOVERY: user_input.get(CONF_CLIENT_DISCOVERY, True),
+                        CONF_IGNORE_UPLINK_PORTS: user_input.get(CONF_IGNORE_UPLINK_PORTS, True),
+                        CONF_IGNORED_PORTS: user_input.get(CONF_IGNORED_PORTS, "").strip(),
                         CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL_SECONDS,
                         CONF_AUTO_PROTECT_TIMEOUT: DEFAULT_AUTO_PROTECT_TIMEOUT_SECONDS,
                         **_control_options_from_input(user_input),
@@ -665,6 +716,10 @@ class NetgearProAvOptionsFlow(config_entries.OptionsFlow):
                 return self.async_create_entry(
                     title="",
                     data={
+                        **_fdb_options(submitted),
+                        CONF_CLIENT_DISCOVERY: submitted.get(CONF_CLIENT_DISCOVERY, True),
+                        CONF_IGNORE_UPLINK_PORTS: submitted.get(CONF_IGNORE_UPLINK_PORTS, True),
+                        CONF_IGNORED_PORTS: submitted.get(CONF_IGNORED_PORTS, "").strip(),
                         CONF_SCAN_INTERVAL: submitted[CONF_SCAN_INTERVAL],
                         CONF_PROTECTION_MARKERS: _parse_markers(
                             submitted.get(CONF_PROTECTION_MARKERS, "")

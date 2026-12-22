@@ -18,6 +18,7 @@ from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .discovery import async_setup_discovery
 from .const import DOMAIN
 from .coordinator import NetgearProAvCoordinator, NetgearProAvData
 from .description import (
@@ -487,6 +488,7 @@ async def async_setup_entry(
         entities.append(NetgearVlanSensor(coordinator, entry, vlan_id))
 
     async_add_entities(entities)
+    async_setup_discovery(hass, entry, coordinator, async_add_entities)
 
 
 class NetgearBaseEntity(CoordinatorEntity[NetgearProAvCoordinator]):

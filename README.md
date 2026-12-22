@@ -90,3 +90,33 @@ Use Pause Polling only when you need to log in to the vendor web UI with the sam
 ## Notes
 
 The integration currently assumes the AVUI API is available at `https://<switch>/api/v1` unless a different port is configured. SSL verification is optional because many switches use local or self-signed certificates.
+
+## Discovery On Existing Home Assistant Devices
+
+MAC-matched discovery adds **Observed switch (<switch name>)** and **Observed port (<switch name>)** diagnostic entities to existing, enabled HA devices. It never imports ordinary clients as new devices and creates no trackers. Matching uses explicit network MAC connections in the device registry, normalising colon, hyphen and dotted MAC formats. Infrastructure devices already provided by this integration are skipped.
+
+Learned MAC entries come from the independently authenticated ConfigAgent HTTPS API: `POST /api/v1/login`, `GET /api/v1/device_info`, `GET /api/v1/fdbs`, and `POST /api/v1/logout` (normally port 8443). It uses the configured switch username/password with a separate bearer token; AVUI tokens are never reused. Exact model, serial and MAC must match the AVUI switch identity before forwarding-table data is accepted. Only learned entries (`entryType: 1`) drive device discovery; management, routing and static entries are excluded.
+
+The current firmware returns `fdb_entries`; the documented older `fdb_stats` response is also supported. MAC, VLAN and numeric interface values are validated. Interface IDs must map to the current AVUI port inventory; unknown IDs are ignored. LLDP neighbor rows identify infrastructure links only and are not a substitute for the forwarding table. FDB and topology are refreshed on each normal poll. Failed FDB reads clear current observations while preserving infrastructure monitoring. Automatic uplink filtering fails closed if the current neighbor read is unavailable. Valid empty FDB responses are distinct from failures. Disabling client discovery stops FDB requests.
+
+### Options
+
+Setup and integration options include **Existing Device Discovery**:
+
+- **Discover Existing Devices** enables read-only matching.
+- **Ignore Uplink Ports** defaults to on. Ports with network-infrastructure neighbour descriptions or a known Netgear/UniFi infrastructure MAC are excluded. LAG interfaces and known LAG memberships are also excluded.
+- **Additional Ignored Ports** always excludes the listed ports, even with automatic filtering off. Use comma-separated physical labels from the port data, for example `0/1,0/24`, or numeric API `portNum` IDs. This list belongs to the configured switch entry.
+
+An uplink observation shows a path toward a downstream device. Filtering known uplinks reduces these matches, but an unknown downstream switch cannot always be identified. Entities therefore say **Observed** and include `attachment: observed path`, the matched MAC, source, port ID and VLAN when unambiguous. Conflicting ports or multiple matching interfaces are not selected. Port labels must be resolved from the current switch port inventory; unmapped indexes are ignored. Each configured switch provides its own source-specific observation entities, which can become unavailable when a device moves to another switch.
+
+The forwarding-table API was verified read-only on the five online Homelab M4250/M4350 switches. Switch 22 is expected compatible by owner direction, but remains untested while intentionally offline. A MAC table reports reachability through an interface, not proof of direct physical attachment. UniFi can independently supply IP, DNS and wireless SSID/AP details on the same existing HA device.
+
+### Forwarding API TLS
+
+**Forwarding API Host** defaults to the AVUI host and **Forwarding API HTTPS Port** defaults to 8443. A certificate hostname can be supplied independently, for example when AVUI uses an IP address but the certificate uses DNS. HTTPS verification is mandatory and is independent of the older AVUI verification option.
+
+For a publicly trusted certificate, leave the CA file and fingerprint empty. For an existing approved self-signed certificate, provide a PEM **CA Certificate File** on the HA host plus its **Certificate SHA256 Fingerprint**. Chain and expiry checks remain enabled; the exact fingerprint replaces hostname matching and is checked during TLS negotiation before credentials are sent. There is no unverified fallback, automatic certificate trust or SSH fallback. Missing/invalid certificate configuration disables FDB discovery while other monitoring remains available.
+
+Keep site certificates outside the integration directory so HACS upgrades cannot replace them; for example `/config/netgear_proav_ca/`. No homelab addresses, certificate pins or credentials are embedded in reusable integration source. Both authentication sessions are closed when the entry unloads. No switch configuration, port, VLAN or power write is made by discovery.
+
+Discovery tests use Home Assistant 2026.11.0 with synthetic switch responses and real HA device registries. They do not establish behaviour on a live switch or older HA versions.

@@ -27,7 +27,7 @@
       "modelName": "M4500*"
     }
   ],
-  "version": "1.0.5",
+  "version": "1.0.6",
   "zeroconf": [
     {
       "type": "_http._tcp.local.",

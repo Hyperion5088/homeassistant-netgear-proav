@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import re
 
 from homeassistant.config_entries import ConfigEntry
@@ -13,6 +14,12 @@ from homeassistant.helpers.event import async_call_later
 
 from .api import NetgearProAvClient
 from .const import (
+    CONF_CLIENT_DISCOVERY,
+    CONF_FDB_HOST,
+    CONF_FDB_PORT,
+    CONF_FDB_CA_FILE,
+    CONF_FDB_CERTIFICATE_SHA256,
+    DEFAULT_FDB_PORT,
     CONF_PORT,
     CONF_PROTECTION_MARKERS,
     CONF_SCAN_INTERVAL,
@@ -24,6 +31,8 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import NetgearProAvCoordinator
+from .fdb import NetgearFDBClient, NetgearFDBError
+from .tls import build_fdb_ssl_context
 from .helpers import port_display_name
 from .options import auto_protect_timeout
 
@@ -50,9 +59,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         verify_ssl=entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
         session=session,
     )
+    fdb_client = None
+    fdb_setup_error = None
+    if entry.options.get(CONF_CLIENT_DISCOVERY, True):
+        try:
+            fdb_context = await hass.async_add_executor_job(
+                build_fdb_ssl_context,
+                entry.options.get(CONF_FDB_CA_FILE),
+                entry.options.get(CONF_FDB_CERTIFICATE_SHA256),
+            )
+        except (OSError, ValueError):
+            fdb_setup_error = "tls_configuration_error"
+        else:
+            fdb_client = NetgearFDBClient(
+                session, entry.options.get(CONF_FDB_HOST) or entry.data[CONF_HOST],
+                entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD],
+                port=entry.options.get(CONF_FDB_PORT, DEFAULT_FDB_PORT),
+                ssl_context=fdb_context,
+            )
     coordinator = NetgearProAvCoordinator(
         hass=hass,
         client=client,
+        fdb_client=fdb_client,
+        client_discovery_enabled=entry.options.get(CONF_CLIENT_DISCOVERY, True),
+        fdb_setup_error=fdb_setup_error,
         vlans=entry.data.get(CONF_VLANS, []),
         scan_interval=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS),
         protection_markers=entry.options.get(CONF_PROTECTION_MARKERS),
@@ -77,7 +107,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if coordinator is not None:
             coordinator.cancel_auto_protect_timers()
             coordinator.cancel_polling_pause_timer()
-            await coordinator.client.async_logout()
+            try:
+                await coordinator.client.async_logout()
+            finally:
+                if coordinator.fdb_client is not None:
+                    with suppress(NetgearFDBError):
+                        await coordinator.fdb_client.async_logout()
     return unload_ok
 
 

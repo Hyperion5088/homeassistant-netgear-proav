@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from datetime import timedelta
 import logging
@@ -20,6 +20,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import NetgearProAvClient, NetgearProAvError
 from .const import CRITICAL_NEIGHBOR_MARKERS, DEFAULT_SCAN_INTERVAL, DOMAIN
 from .description import description_suggestion
+from .fdb import NetgearFDBError
 from .helpers import port_label, port_sort_key, should_expose_port
 
 LOGGER = logging.getLogger(__name__)
@@ -55,6 +56,11 @@ class NetgearProAvData:
     multicast_groups_by_port: dict[int, dict[str, Any]]
     image_info: dict[str, Any]
     stacking_info: dict[str, Any]
+    neighbors_available: bool = False
+    discovery_lags: list[dict[str, Any]] = field(default_factory=list)
+    fdb_entries: list[dict[str, Any]] = field(default_factory=list)
+    fdb_available: bool = False
+    fdb_status: str = "not_configured"
 
 
 class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
@@ -69,6 +75,9 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
         protection_markers: list[str] | None = None,
         auto_protect_timeout: int = 0,
         storage_key: str | None = None,
+        fdb_client: Any = None,
+        client_discovery_enabled: bool = True,
+        fdb_setup_error: str | None = None,
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -78,6 +87,9 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
             update_interval=timedelta(seconds=scan_interval) if scan_interval > 0 else DEFAULT_SCAN_INTERVAL,
         )
         self.client = client
+        self.fdb_client = fdb_client
+        self.client_discovery_enabled = client_discovery_enabled
+        self.fdb_setup_error = fdb_setup_error
         self.vlans = vlans
         marker_source = CRITICAL_NEIGHBOR_MARKERS if not protection_markers else protection_markers
         self.protection_markers = tuple(
@@ -603,6 +615,8 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
 
             if refresh_details:
                 data = await self._async_fetch_full_data(ports, port_states)
+                await self._async_refresh_neighbors(data)
+                await self._async_refresh_fdb(data)
                 self._last_data = data
                 self._record_successful_poll()
                 self._last_detail_refresh = time.monotonic()
@@ -611,6 +625,8 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
 
             if self._last_data is None:
                 data = await self._async_fetch_full_data(ports, port_states)
+                await self._async_refresh_neighbors(data)
+                await self._async_refresh_fdb(data)
                 self._last_data = data
                 self._record_successful_poll()
                 self._last_detail_refresh = time.monotonic()
@@ -625,6 +641,7 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
                 port_statistics_in=self._last_data.port_statistics_in,
                 port_statistics_out=self._last_data.port_statistics_out,
                 lag_configs=self._last_data.lag_configs,
+                discovery_lags=self._last_data.discovery_lags,
                 poe_info=self._last_data.poe_info,
                 neighbors=self._last_data.neighbors,
                 neighbors_by_port=self._last_data.neighbors_by_port,
@@ -639,11 +656,61 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
                 image_info=self._last_data.image_info,
                 stacking_info=self._last_data.stacking_info,
             )
+            await self._async_refresh_neighbors(data)
+            await self._async_refresh_fdb(data)
             self._last_data = data
             self._record_successful_poll()
             return data
         except NetgearProAvError as err:
             raise UpdateFailed(str(err)) from err
+
+    async def _async_refresh_neighbors(self, data: NetgearProAvData) -> None:
+        """Read current neighbor rows; failed or truncated data cannot drive discovery."""
+        try:
+            response = await self.client.async_neighbors()
+            table = response.get("lldpRemoteDevice")
+            if not isinstance(table, dict) or not isinstance(table.get("rows"), list):
+                raise NetgearProAvError("Malformed neighbor table")
+            rows = [row for row in table["rows"] if isinstance(row, dict)]
+            if int(table.get("total", len(rows))) > len(rows):
+                raise NetgearProAvError("Incomplete neighbor table")
+        except (NetgearProAvError, ValueError, TypeError):
+            # Preserve last-known topology for existing port protection controls.
+            # Discovery still becomes unavailable and cannot use these cached rows.
+            if self._last_data is not None:
+                data.neighbors = self._last_data.neighbors
+                data.neighbors_by_port = self._last_data.neighbors_by_port
+            data.neighbors_available = False
+            return
+        data.neighbors = rows
+        data.neighbors_by_port = {}
+        for row in rows:
+            if str(row.get("portNum")).isdigit():
+                data.neighbors_by_port.setdefault(int(row["portNum"]), []).append(row)
+        data.neighbors_available = True
+
+    async def _async_refresh_fdb(self, data: NetgearProAvData) -> None:
+        """Read fresh learned MACs without coupling FDB failure to monitoring."""
+        from .helpers import mac_address, model, serial
+
+        data.fdb_entries = []
+        data.fdb_available = False
+        if not self.client_discovery_enabled:
+            data.fdb_status = "disabled"
+            return
+        if self.fdb_client is None:
+            data.fdb_status = self.fdb_setup_error or "not_configured"
+            return
+        identity = {"model": model(data.device_info), "serial": serial(data.device_info, ""),
+                    "mac": mac_address(data.device_info)}
+        try:
+            data.fdb_entries = await self.fdb_client.async_get_entries(identity)
+        except (NetgearFDBError, NetgearProAvError, TimeoutError, ValueError):
+            data.fdb_status = "read_failed"
+            LOGGER.debug("Forwarding-table data unavailable; infrastructure monitoring continues")
+            return
+        data.fdb_available = True
+        data.fdb_status = "available"
 
     def _record_successful_poll(self) -> None:
         """Record a successful switch API poll."""
@@ -749,6 +816,7 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
 
             try:
                 lag_response = await self.client.async_lag_config()
+                discovery_lags = [row for row in lag_response.get("switchConfigLagGroup", []) or [] if isinstance(row, dict)]
                 lag_configs = {
                     int(row["portNum"]): row
                     for row in lag_response.get("switchConfigLagGroup", []) or []
@@ -756,18 +824,11 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
                 }
             except NetgearProAvError:
                 lag_configs = {}
+                discovery_lags = []
 
-            try:
-                neighbor_response = await self.client.async_neighbors()
-                neighbors = neighbor_response.get("lldpRemoteDevice", {}).get("rows", []) or []
-            except NetgearProAvError:
-                neighbors = []
-            neighbors_by_port: dict[int, list[dict[str, Any]]] = {}
-            for neighbor in neighbors:
-                if not isinstance(neighbor, dict) or neighbor.get("portNum") is None:
-                    continue
-                port_id = int(neighbor["portNum"])
-                neighbors_by_port.setdefault(port_id, []).append(neighbor)
+            # Refreshed on every poll by _async_refresh_neighbors.
+            neighbors = []
+            neighbors_by_port = {}
 
             vlan_data: dict[int, dict[str, Any]] = {}
             vlan_ids = await self._async_active_vlan_ids()
@@ -835,6 +896,7 @@ class NetgearProAvCoordinator(DataUpdateCoordinator[NetgearProAvData]):
                 port_statistics_in=port_statistics_in,
                 port_statistics_out=port_statistics_out,
                 lag_configs=lag_configs,
+                discovery_lags=discovery_lags,
                 poe_info=poe_info,
                 neighbors=neighbors,
                 neighbors_by_port=neighbors_by_port,

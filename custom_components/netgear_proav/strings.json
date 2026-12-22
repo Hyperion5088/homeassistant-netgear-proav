@@ -80,6 +80,28 @@
               "enable_save_config": "Create a button that saves the running switch configuration to persistent storage.",
               "enable_reboot_control": "Create a reboot button protected by a confirmation selector. Reboot remains unavailable until confirmation is armed."
             }
+          },
+          "client_discovery_settings": {
+            "name": "Existing Device Discovery",
+            "description": "Match learned MAC forwarding-table entries to existing Home Assistant devices. The forwarding API uses a separate verified HTTPS connection and session.",
+            "data": {
+              "client_discovery": "Discover Existing Devices",
+              "ignore_uplink_ports": "Ignore Uplink Ports",
+              "ignored_discovery_ports": "Additional Ignored Ports",
+              "fdb_host": "Forwarding API Host",
+              "fdb_port": "Forwarding API HTTPS Port",
+              "fdb_ca_file": "CA Certificate File",
+              "fdb_certificate_sha256": "Certificate SHA256 Fingerprint"
+            },
+            "data_description": {
+              "client_discovery": "Read-only matching; does not import ordinary clients as devices.",
+              "ignore_uplink_ports": "Suppress wired observations on detected infrastructure links. Unknown downstream switches cannot always be detected.",
+              "ignored_discovery_ports": "Comma-separated port labels (for example 0/1,0/24) or API portNum IDs. Always ignored even if automatic filtering is off.",
+              "fdb_host": "Leave empty to use the switch connection host. A trusted certificate hostname can be entered here.",
+              "fdb_port": "ConfigAgent HTTPS port, normally 8443. Uses the configured switch username and password with a separate bearer token.",
+              "fdb_ca_file": "Optional PEM file path on the Home Assistant host. Leave empty for normal system CA trust.",
+              "fdb_certificate_sha256": "Optional exact certificate fingerprint for a self-signed device; requires a CA file. Certificate chain and expiry checks remain enabled."
+            }
           }
         }
       },
@@ -145,6 +167,28 @@
               "enable_fan_mode_control": "Create a configuration select for switch fan mode where the switch exposes that setting.",
               "enable_save_config": "Create a button that saves the running switch configuration to persistent storage.",
               "enable_reboot_control": "Create a reboot button protected by a confirmation selector. Reboot remains unavailable until confirmation is armed."
+            }
+          },
+          "client_discovery_settings": {
+            "name": "Existing Device Discovery",
+            "description": "Match learned MAC forwarding-table entries to existing Home Assistant devices. The forwarding API uses a separate verified HTTPS connection and session.",
+            "data": {
+              "client_discovery": "Discover Existing Devices",
+              "ignore_uplink_ports": "Ignore Uplink Ports",
+              "ignored_discovery_ports": "Additional Ignored Ports",
+              "fdb_host": "Forwarding API Host",
+              "fdb_port": "Forwarding API HTTPS Port",
+              "fdb_ca_file": "CA Certificate File",
+              "fdb_certificate_sha256": "Certificate SHA256 Fingerprint"
+            },
+            "data_description": {
+              "client_discovery": "Read-only matching; does not import ordinary clients as devices.",
+              "ignore_uplink_ports": "Suppress wired observations on detected infrastructure links. Unknown downstream switches cannot always be detected.",
+              "ignored_discovery_ports": "Comma-separated port labels (for example 0/1,0/24) or API portNum IDs. Always ignored even if automatic filtering is off.",
+              "fdb_host": "Leave empty to use the switch connection host. A trusted certificate hostname can be entered here.",
+              "fdb_port": "ConfigAgent HTTPS port, normally 8443. Uses the configured switch username and password with a separate bearer token.",
+              "fdb_ca_file": "Optional PEM file path on the Home Assistant host. Leave empty for normal system CA trust.",
+              "fdb_certificate_sha256": "Optional exact certificate fingerprint for a self-signed device; requires a CA file. Certificate chain and expiry checks remain enabled."
             }
           }
         }
@@ -218,6 +262,28 @@
               "enable_fan_mode_control": "Create a configuration select for switch fan mode where the switch exposes that setting.",
               "enable_save_config": "Create a button that saves the running switch configuration to persistent storage.",
               "enable_reboot_control": "Create a reboot button protected by a confirmation selector. Reboot remains unavailable until confirmation is armed."
+            }
+          },
+          "client_discovery_settings": {
+            "name": "Existing Device Discovery",
+            "description": "Match learned MAC forwarding-table entries to existing Home Assistant devices. The forwarding API uses a separate verified HTTPS connection and session.",
+            "data": {
+              "client_discovery": "Discover Existing Devices",
+              "ignore_uplink_ports": "Ignore Uplink Ports",
+              "ignored_discovery_ports": "Additional Ignored Ports",
+              "fdb_host": "Forwarding API Host",
+              "fdb_port": "Forwarding API HTTPS Port",
+              "fdb_ca_file": "CA Certificate File",
+              "fdb_certificate_sha256": "Certificate SHA256 Fingerprint"
+            },
+            "data_description": {
+              "client_discovery": "Read-only matching; does not import ordinary clients as devices.",
+              "ignore_uplink_ports": "Suppress wired observations on detected infrastructure links. Unknown downstream switches cannot always be detected.",
+              "ignored_discovery_ports": "Comma-separated port labels (for example 0/1,0/24) or API portNum IDs. Always ignored even if automatic filtering is off.",
+              "fdb_host": "Leave empty to use the switch connection host. A trusted certificate hostname can be entered here.",
+              "fdb_port": "ConfigAgent HTTPS port, normally 8443. Uses the configured switch username and password with a separate bearer token.",
+              "fdb_ca_file": "Optional PEM file path on the Home Assistant host. Leave empty for normal system CA trust.",
+              "fdb_certificate_sha256": "Optional exact certificate fingerprint for a self-signed device; requires a CA file. Certificate chain and expiry checks remain enabled."
             }
           }
         }
@@ -298,6 +364,28 @@
               "enable_fan_mode_control": "Create a configuration select for switch fan mode where the switch exposes that setting.",
               "enable_save_config": "Create a button that saves the running switch configuration to persistent storage.",
               "enable_reboot_control": "Create a reboot button protected by a confirmation selector. Reboot remains unavailable until confirmation is armed."
+            }
+          },
+          "client_discovery_settings": {
+            "name": "Existing Device Discovery",
+            "description": "Match learned MAC forwarding-table entries to existing Home Assistant devices. The forwarding API uses a separate verified HTTPS connection and session.",
+            "data": {
+              "client_discovery": "Discover Existing Devices",
+              "ignore_uplink_ports": "Ignore Uplink Ports",
+              "ignored_discovery_ports": "Additional Ignored Ports",
+              "fdb_host": "Forwarding API Host",
+              "fdb_port": "Forwarding API HTTPS Port",
+              "fdb_ca_file": "CA Certificate File",
+              "fdb_certificate_sha256": "Certificate SHA256 Fingerprint"
+            },
+            "data_description": {
+              "client_discovery": "Read-only matching; does not import ordinary clients as devices.",
+              "ignore_uplink_ports": "Suppress wired observations on detected infrastructure links. Unknown downstream switches cannot always be detected.",
+              "ignored_discovery_ports": "Comma-separated port labels (for example 0/1,0/24) or API portNum IDs. Always ignored even if automatic filtering is off.",
+              "fdb_host": "Leave empty to use the switch connection host. A trusted certificate hostname can be entered here.",
+              "fdb_port": "ConfigAgent HTTPS port, normally 8443. Uses the configured switch username and password with a separate bearer token.",
+              "fdb_ca_file": "Optional PEM file path on the Home Assistant host. Leave empty for normal system CA trust.",
+              "fdb_certificate_sha256": "Optional exact certificate fingerprint for a self-signed device; requires a CA file. Certificate chain and expiry checks remain enabled."
             }
           }
         }
